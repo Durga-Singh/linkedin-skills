@@ -24,6 +24,19 @@ sys.path.insert(0, str(ROOT))
 from lib import memory, voice_stats  # noqa: E402
 
 
+
+def read_input(path: str, flag: str) -> str:
+    """Read a CLI input file or report an actionable error without a traceback."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise SystemExit(f"{flag} {path}: no such file") from None
+    except UnicodeDecodeError:
+        raise SystemExit(f"{flag} {path}: not valid UTF-8; save the file as UTF-8") from None
+    except OSError as exc:
+        raise SystemExit(f"{flag} {path}: {exc.strerror or str(exc)}") from None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--draft", required=True, help="draft file, or - for stdin")
@@ -33,9 +46,9 @@ def main(argv=None) -> int:
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args(argv)
 
-    draft = sys.stdin.read() if args.draft == "-" else Path(args.draft).read_text(encoding="utf-8")
+    draft = sys.stdin.read() if args.draft == "-" else read_input(args.draft, "--draft")
     if args.gold:
-        gold = [Path(p).read_text(encoding="utf-8") for p in args.gold]
+        gold = [read_input(p, "--gold") for p in args.gold]
     else:
         if args.memory:
             root = Path(args.memory).expanduser()

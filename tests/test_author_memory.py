@@ -263,6 +263,44 @@ class VoiceStats(unittest.TestCase):
             self.assertEqual(json.loads(one)["gold_posts"], 3)
 
 
+    def test_cli_input_errors_are_actionable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            good = root / "good.md"
+            good.write_text("A real draft.", encoding="utf-8")
+            invalid = root / "invalid.md"
+            invalid.write_bytes(b"\xff")
+            missing = root / "missing.md"
+            base = [sys.executable, str(ROOT / "scripts" / "voice_stats.py"), "--json"]
+            for flag in ("--draft", "--gold"):
+                for path, error in ((missing, "no such file"), (invalid, "UTF-8"),
+                                    (root, None)):
+                    with self.subTest(flag=flag, path=path):
+                        args = ([flag, str(path), "--gold", str(good)] if flag == "--draft"
+                                else ["--draft", str(good), flag, str(good), str(path)])
+                        run = subprocess.run(base + args, capture_output=True, encoding="utf-8")
+                        self.assertNotEqual(run.returncode, 0)
+                        self.assertEqual(run.stdout, "")
+                        self.assertNotIn("Traceback", run.stderr)
+                        self.assertIn(f"{flag} {path}:", run.stderr)
+                        if error is not None:
+                            self.assertIn(error, run.stderr)
+
+    def test_cli_stdin_matches_utf8_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gold = pathlib.Path(tmp) / "gold.md"
+            gold.write_text(GOLD[0], encoding="utf-8")
+            draft = pathlib.Path(tmp) / "draft.md"
+            draft.write_text(LONG_DRAFT, encoding="utf-8")
+            base = [sys.executable, str(ROOT / "scripts" / "voice_stats.py"),
+                    "--json", "--gold", str(gold), "--draft"]
+            file_run = subprocess.run(base + [str(draft)], capture_output=True,
+                                      encoding="utf-8", check=True)
+            stdin_run = subprocess.run(base + ["-"], input=LONG_DRAFT, capture_output=True,
+                                       encoding="utf-8", check=True)
+            self.assertEqual(stdin_run.stdout, file_run.stdout)
+
+
 def verdict(severe=0, mild=0):
     issues = [{"rule": "R-001", "severity": "severe", "quote": "q", "fix": "f"}] * severe + \
              [{"rule": "general", "severity": "mild", "quote": "q", "fix": "f"}] * mild
